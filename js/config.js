@@ -14,7 +14,7 @@ export const CONFIG = {
   ALLOWED_DOMAINS: ['warwick.ac.uk', 'live.warwick.ac.uk'],
 
   // Shown in the footer and Terms page for complaints / data requests
-  ADMIN_EMAIL: 'admin@example.com',
+  ADMIN_EMAIL: 'baurzhan.talipov@warwick.ac.uk',
 
   MAX_PHOTOS: 6,
   MAX_ACTIVE_LISTINGS: 20,   // must match the trigger in schema.sql
