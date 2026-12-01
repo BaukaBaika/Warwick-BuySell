@@ -10,8 +10,9 @@
 - **Университеты:** 166 вузов Великобритании, список в `tools/universities.py` → `python3 tools/universities.py` пересобирает `js/universities.js` и `supabase/migration-002.sql`
 - **Миграции базы:** `schema.sql` → `migration-002.sql` (университеты) → `migration-003-favourites.sql` (избранное)
 - **База:** Supabase, проект `warwick-buysell` (ref `osfdlqikwgqldinvkdaj`, регион eu-west-1)
-- **Письма с кодом:** Gmail SMTP через baurtalipov@gmail.com (до ~500 писем в день у Gmail, лимит Supabase 100 писем в час)
+- **Письма с кодом:** Resend (интеграция Resend ↔ Supabase) с адреса noreply@campusswap.uk; лимит Supabase 100 писем в час, бесплатный Resend — 3000 в месяц / 100 в день
 - **Админ:** baurzhan.talipov@warwick.ac.uk (назначается автоматически при регистрации)
+- **Домен:** campusswap.uk на Cloudflare (DNS: GitHub Pages + записи Resend)
 - Жалобы видны во вкладке **Admin** на сайте. Письма о жалобах на почту (шаг 6 ниже) пока не подключены.
 
 Шаги ниже уже выполнены. Они оставлены как инструкция на случай, если проект придётся поднять заново.
