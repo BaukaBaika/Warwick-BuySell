@@ -128,6 +128,18 @@ export function createSupabaseApi() {
     async setBan(user_id, banned) {
       check(await sb.rpc('admin_set_ban', { target: user_id, value: banned }));
     },
+    async adminStats() {
+      const count = async (q) => { const { count, error } = await q; if (error) throw new Error(friendly(error)); return count ?? 0; };
+      const head = (t) => sb.from(t).select('id', { count: 'exact', head: true });
+      const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+      const [users, active, sold, sold7] = await Promise.all([
+        count(head('profiles')),
+        count(head('listings').eq('status', 'active')),
+        count(head('listings').eq('status', 'sold')),
+        count(head('listings').eq('status', 'sold').gte('sold_at', weekAgo)),
+      ]);
+      return { users, active, sold, sold7 };
+    },
     async adminSearchListings(qs) {
       let q = sb.from('listings').select(CARD_FIELDS + ',seller_id,contact_email, seller:profiles(first_name,last_name)')
         .order('created_at', { ascending: false }).limit(60);

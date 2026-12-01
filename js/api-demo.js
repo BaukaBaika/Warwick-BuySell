@@ -145,6 +145,16 @@ export function createDemoApi() {
       if (value) { banned.add(user_id); listings.forEach((l) => { if (l.seller_id === user_id && l.status === 'active') l.status = 'removed'; }); }
       else banned.delete(user_id);
     },
+    async adminStats() {
+      const weekAgo = Date.now() - 7 * DAY;
+      const sold = listings.filter((l) => l.status === 'sold');
+      return {
+        users: Object.keys(SELLERS).length,
+        active: listings.filter((l) => l.status === 'active').length,
+        sold: sold.length,
+        sold7: sold.filter((l) => new Date(l.sold_at) >= weekAgo).length,
+      };
+    },
     async adminSearchListings(q) {
       await delay(150);
       const s = (q || '').toLowerCase();

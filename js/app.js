@@ -637,10 +637,12 @@ async function viewMe(tab = 'active') {
 // ── Admin ─────────────────────────────────────────────────────
 async function viewAdmin(tab = 'reports', q = '') {
   mount(`<div class="loading">Loading…</div>`, 'admin');
-  let reports = [], all = [];
+  let reports = [], all = [], stats = null;
   try {
-    if (tab === 'reports') reports = await api.listReports();
-    else all = await api.adminSearchListings(q);
+    [stats] = await Promise.all([
+      api.adminStats().catch(() => null),
+      tab === 'reports' ? api.listReports().then((r) => (reports = r)) : api.adminSearchListings(q).then((r) => (all = r)),
+    ]);
   } catch (e) { toast(e.message, 'err'); }
 
   const reportRow = (r) => `
@@ -673,6 +675,12 @@ async function viewAdmin(tab = 'reports', q = '') {
   mount(`
   <div class="admin">
     <h1>Moderation</h1>
+    ${stats ? `<div class="stats">
+      <div class="stat"><b>${stats.users}</b><span>Users</span></div>
+      <div class="stat"><b>${stats.active}</b><span>Active listings</span></div>
+      <div class="stat"><b>${stats.sold}</b><span>Marked as sold</span></div>
+      <div class="stat"><b>${stats.sold7}</b><span>Sold in last 7 days</span></div>
+    </div>` : ''}
     <div class="tabs">
       <button data-tab="reports" class="${tab === 'reports' ? 'on' : ''}">Open reports${tab === 'reports' ? ` (${reports.length})` : ''}</button>
       <button data-tab="all" class="${tab === 'all' ? 'on' : ''}">All listings</button>
