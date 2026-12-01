@@ -213,3 +213,16 @@ create policy "photos: delete own" on storage.objects for delete to authenticate
 --  insert into public.admins (user_id)
 --  select id from auth.users where email = 'YOUR_EMAIL@live.warwick.ac.uk';
 -- ════════════════════════════════════════════════════════════════
+
+-- ── 6. Site owner becomes admin automatically on registration ────
+create or replace function public.auto_admin() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if lower(new.email) = 'baurzhan.talipov@warwick.ac.uk' then
+    insert into public.admins (user_id) values (new.id) on conflict do nothing;
+  end if;
+  return new;
+end $$;
+drop trigger if exists auto_admin on public.profiles;
+create trigger auto_admin after insert on public.profiles
+  for each row execute function public.auto_admin();
