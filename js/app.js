@@ -6,7 +6,7 @@ import { compressImage } from './images.js';
 // ── Helpers ───────────────────────────────────────────────────
 const $app = document.getElementById('app');
 const state = { user: null, me: null, favs: new Set() };
-const filters = { q: '', uni: '', cat: '', size: '', cond: [], min: '', max: '', sort: 'new' };
+const filters = { q: '', unis: [], cat: '', size: '', cond: [], min: '', max: '', sort: 'new' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => (Number(n) === 0 ? 'Free' : '£' + Number(n).toFixed(2).replace(/\.00$/, ''));
@@ -293,19 +293,21 @@ function card(l) {
 function viewBrowse() {
   const cat = catById(filters.cat);
   const myUni = state.me.university_id;
-  const anyFilter = filters.q || filters.uni || filters.cat || filters.size || filters.cond.length || filters.min !== '' || filters.max !== '';
+  const anyFilter = filters.q || filters.unis.length || filters.cat || filters.size || filters.cond.length || filters.min !== '' || filters.max !== '';
   mount(`
   <div class="browse">
     <aside class="filters" aria-label="Filters">
       <h3>University</h3>
       <div class="seg">
-        <button data-uni="" class="${!filters.uni ? 'on' : ''}">All</button>
-        <button data-uni="${esc(myUni)}" class="${filters.uni && filters.uni === myUni ? 'on' : ''}">My uni</button>
+        <button data-uniseg="all">All</button>
+        <button data-uniseg="mine">My uni</button>
       </div>
-      <select id="uniSel" aria-label="Choose a university">
-        <option value="">Any university</option>
-        ${UNIVERSITIES.map((u) => `<option value="${u.id}" ${filters.uni === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
-      </select>
+      <div class="uni-picker" id="uniPicker">
+        <div class="uni-chips" id="uniChips"></div>
+        <input id="uniInput" type="text" placeholder="Type a university, e.g. War…" autocomplete="off"
+          role="combobox" aria-expanded="false" aria-controls="uniList" aria-label="Search universities">
+        <div class="uni-list" id="uniList" role="listbox" aria-multiselectable="true" hidden></div>
+      </div>
       <h3>Category</h3>
       <ul class="catlist">
         <li><button data-cat="" class="${!filters.cat ? 'on' : ''}">All items</button></li>
@@ -326,7 +328,7 @@ function viewBrowse() {
     <section class="results">
       <div class="results-head">
         <div><h1>${cat ? esc(cat.name) : 'All items'}${filters.q ? ` <span class="muted">· “${esc(filters.q)}”</span>` : ''}</h1>
-        ${filters.uni ? `<p class="muted small uni-line">${esc(uniName(filters.uni))}</p>` : ''}
+        <p class="muted small uni-line" id="uniLine"></p>
         <p class="muted small" id="count">Loading…</p></div>
         <label class="sort">Sort
           <select id="sort">
@@ -340,8 +342,6 @@ function viewBrowse() {
     </section>
   </div>`);
 
-  document.querySelectorAll('[data-uni]').forEach((b) => (b.onclick = () => { filters.uni = b.dataset.uni; viewBrowse(); }));
-  document.getElementById('uniSel').onchange = (e) => { filters.uni = e.target.value; viewBrowse(); };
   document.querySelectorAll('[data-cat]').forEach((b) => (b.onclick = () => { filters.cat = b.dataset.cat; filters.size = ''; viewBrowse(); }));
   document.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => { filters.size = filters.size === b.dataset.size ? '' : b.dataset.size; viewBrowse(); }));
   document.querySelectorAll('[data-cond]').forEach((c) => (c.onchange = () => {
@@ -351,13 +351,15 @@ function viewBrowse() {
   pf.onsubmit = (e) => { e.preventDefault(); filters.min = pf.min.value; filters.max = pf.max.value; viewBrowse(); };
   document.getElementById('sort').onchange = (e) => { filters.sort = e.target.value; viewBrowse(); };
   const clr = document.getElementById('clearFilters');
-  if (clr) clr.onclick = () => { Object.assign(filters, { q: '', uni: '', cat: '', size: '', cond: [], min: '', max: '' }); viewBrowse(); };
+  if (clr) clr.onclick = () => { Object.assign(filters, { q: '', unis: [], cat: '', size: '', cond: [], min: '', max: '' }); viewBrowse(); };
 
   const grid = document.getElementById('grid'), more = document.getElementById('more'), count = document.getElementById('count');
-  let page = 0;
+  let page = 0, ticket = 0;
   const load = async () => {
+    const my = ++ticket;
     try {
       const { items, hasMore, total } = await api.searchListings(filters, page);
+      if (my !== ticket) return; // a newer search started
       if (page === 0) grid.innerHTML = '';
       count.textContent = `${total} item${total === 1 ? '' : 's'}`;
       if (!items.length && page === 0) {
@@ -368,6 +370,71 @@ function viewBrowse() {
     } catch (e) { grid.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; }
   };
   more.onclick = () => busy(more, 'Loading…', async () => { page++; await load(); });
+  const reload = () => { page = 0; more.hidden = true; count.textContent = 'Loading…'; load(); };
+
+  // ── University multi-select with type-ahead ──
+  const input = document.getElementById('uniInput'), list = document.getElementById('uniList');
+  const chipsBox = document.getElementById('uniChips'), uniLine = document.getElementById('uniLine');
+  let matches = [], active = 0;
+
+  const syncUniUI = () => {
+    chipsBox.innerHTML = filters.unis.map((id) =>
+      `<span class="uni-chip">${esc(uniName(id))}<button data-unrm="${esc(id)}" aria-label="Remove ${esc(uniName(id))}">×</button></span>`).join('');
+    chipsBox.querySelectorAll('[data-unrm]').forEach((b) => (b.onclick = () => toggleUni(b.dataset.unrm)));
+    const n = filters.unis.length;
+    document.querySelector('[data-uniseg=all]').classList.toggle('on', n === 0);
+    document.querySelector('[data-uniseg=mine]').classList.toggle('on', n === 1 && filters.unis[0] === myUni);
+    uniLine.textContent = n === 0 ? '' : n === 1 ? uniName(filters.unis[0]) : `${n} universities`;
+    uniLine.hidden = n === 0;
+  };
+  const toggleUni = (id) => {
+    const i = filters.unis.indexOf(id);
+    i >= 0 ? filters.unis.splice(i, 1) : filters.unis.push(id);
+    syncUniUI(); if (!list.hidden) renderList(); reload();
+  };
+  // Rank: main name ("Warwick" in "University of Warwick") starts with query, then full name,
+  // then any word, then email domain, then anywhere. Ties: shorter main name first.
+  const norm = (t) => t.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const keyOf = (name) => norm(name.replace(/\(.*?\)/g, '')
+    .replace(/^(the )?university (of|for) (the )?/i, '').replace(/,? university of london$/i, '').replace(/ university$/i, ''));
+  const search = (q) => {
+    q = norm(q);
+    if (!q) return [...UNIVERSITIES].sort((a, b) => filters.unis.includes(b.id) - filters.unis.includes(a.id));
+    const scored = [];
+    for (const u of UNIVERSITIES) {
+      const key = keyOf(u.name), n = norm(u.name);
+      const s = key.startsWith(q) ? 0 : n.startsWith(q) ? 1 : n.split(' ').some((w) => w.startsWith(q)) ? 2
+        : u.domains.some((d) => d.startsWith(q.replace(/ /g, ''))) ? 3 : n.includes(q) ? 4 : -1;
+      if (s >= 0) scored.push([s, key.length, u]);
+    }
+    return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].name.localeCompare(b[2].name)).map((x) => x[2]);
+  };
+  const renderList = () => {
+    matches = search(input.value);
+    active = Math.min(active, Math.max(0, matches.length - 1));
+    list.innerHTML = matches.length ? matches.map((u, i) => `
+      <div class="uni-opt ${i === active ? 'act' : ''}" role="option" aria-selected="${filters.unis.includes(u.id)}" data-pick="${esc(u.id)}">
+        <span class="box">${filters.unis.includes(u.id) ? '✓' : ''}</span><span>${esc(u.name)}</span>
+      </div>`).join('') : `<div class="uni-empty">No university found. Missing yours? Email ${esc(CONFIG.ADMIN_EMAIL)}</div>`;
+    list.querySelectorAll('[data-pick]').forEach((o) => (o.onmousedown = (e) => { e.preventDefault(); toggleUni(o.dataset.pick); }));
+    list.querySelector('.act')?.scrollIntoView({ block: 'nearest' });
+  };
+  const open = () => { list.hidden = false; input.setAttribute('aria-expanded', 'true'); renderList(); };
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+  input.onfocus = open;
+  input.oninput = () => { active = 0; open(); };
+  input.onblur = () => setTimeout(close, 120);
+  input.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (list.hidden) open(); active = Math.min(active + 1, matches.length - 1); renderList(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(active - 1, 0); renderList(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (matches[active]) { toggleUni(matches[active].id); input.value = ''; active = 0; renderList(); } }
+    else if (e.key === 'Escape') { close(); input.blur(); }
+    else if (e.key === 'Backspace' && !input.value && filters.unis.length) toggleUni(filters.unis[filters.unis.length - 1]);
+  };
+  document.querySelector('[data-uniseg=all]').onclick = () => { filters.unis = []; syncUniUI(); reload(); };
+  document.querySelector('[data-uniseg=mine]').onclick = () => { filters.unis = myUni ? [myUni] : []; syncUniUI(); reload(); };
+  syncUniUI();
+
   load();
 }
 

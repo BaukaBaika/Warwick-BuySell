@@ -63,7 +63,7 @@ export function createSupabaseApi() {
       let q = sb.from('listings').select(CARD_FIELDS, { count: 'exact' }).eq('status', 'active');
       if (f.q && clean(f.q)) { const s = clean(f.q); q = q.or(`title.ilike.%${s}%,description.ilike.%${s}%`); }
       if (f.cat) q = q.eq('category', f.cat);
-      if (f.uni) q = q.eq('university_id', f.uni);
+      if (f.unis?.length) q = q.in('university_id', f.unis);
       if (f.size) q = q.eq('size', f.size);
       if (f.cond?.length) q = q.in('condition', f.cond);
       if (f.min !== '' && f.min != null) q = q.gte('price', Number(f.min));

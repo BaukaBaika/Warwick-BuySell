@@ -94,7 +94,7 @@ export function createDemoApi() {
       let r = listings.filter((l) => l.status === 'active' && !banned.has(l.seller_id)
         && (!s || (l.title + ' ' + l.description).toLowerCase().includes(s))
         && (!f.cat || l.category === f.cat)
-        && (!f.uni || l.university_id === f.uni)
+        && (!f.unis?.length || f.unis.includes(l.university_id))
         && (!f.size || l.size === f.size)
         && (!f.cond?.length || f.cond.includes(l.condition))
         && (f.min === '' || f.min == null || l.price >= Number(f.min))
