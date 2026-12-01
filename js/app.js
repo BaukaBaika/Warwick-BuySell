@@ -172,7 +172,13 @@ function viewLogin() {
         <button class="btn btn-primary btn-block">Send code</button>
       </form>
       <form id="codeForm" class="stack hidden" novalidate>
-        <p>We sent a code to <b id="sentTo"></b>. It may take a minute — check Junk too.</p>
+        <p>We sent a code to <b id="sentTo"></b>. It may take a minute.</p>
+        <div class="hint-box">
+          <b>Can't see the code?</b> Check your <b>Junk / Spam</b> folder and mark the email as “Not junk”.
+          University Outlook accounts may also hold it in <b>quarantine</b> — open
+          <a href="https://security.microsoft.com/quarantine" target="_blank" rel="noopener">security.microsoft.com/quarantine</a>
+          and release the email from <b>noreply@campusswap.uk</b>.
+        </div>
         <label>One-time code
           <input name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="••••••">
         </label>

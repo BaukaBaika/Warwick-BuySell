@@ -101,6 +101,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .auth-card { background: var(--card); border-radius: 16px; padding: 32px; box-shadow: var(--shadow); }
 .auth-card.narrow { max-width: 520px; margin: 24px auto; }
 .auth-card h1 { font-size: 32px; }
+.hint-box { background: var(--brand-soft); border-radius: 10px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+.hint-box a { overflow-wrap: anywhere; }
 .code-input { font-size: 26px; letter-spacing: .35em; text-align: center; font-weight: 700; }
 
 /* Browse */
