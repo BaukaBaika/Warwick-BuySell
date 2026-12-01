@@ -7,8 +7,8 @@
 export const CONFIG = {
   APP_NAME: 'Warwick BuySell',
 
-  SUPABASE_URL: '',        // e.g. 'https://abcdxyz.supabase.co'
-  SUPABASE_ANON_KEY: '',   // Project Settings → API → anon public key
+  SUPABASE_URL: 'https://osfdlqikwgqldinvkdaj.supabase.co',        // e.g. 'https://abcdxyz.supabase.co'
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zZmRscWlrd2dxbGRpbnZrZGFqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMzMyMzQsImV4cCI6MjExMTcwOTIzNH0.kSbs5B4VhiDwHGR49TUN-GhUqnTDMjXuvKYxX0Iegog',   // Project Settings → API → anon public key
 
   // Who may sign up (must match the regex in supabase/schema.sql)
   ALLOWED_DOMAINS: ['warwick.ac.uk', 'live.warwick.ac.uk'],
