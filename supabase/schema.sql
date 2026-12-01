@@ -147,6 +147,10 @@ grant select (id, first_name, last_name, created_at) on public.profiles to authe
 grant insert (id, email, first_name, last_name)       on public.profiles to authenticated;
 grant update (first_name, last_name)                  on public.profiles to authenticated;
 
+grant usage on schema public to anon, authenticated;
+grant execute on function public.me(), public.is_admin(), public.is_active_user(),
+                          public.admin_set_ban(uuid, boolean) to authenticated;
+
 revoke all on public.admins   from anon, authenticated;
 revoke all on public.listings from anon;
 revoke all on public.reports  from anon;
