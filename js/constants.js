@@ -1,3 +1,6 @@
+import { UNIVERSITIES } from './universities.js';
+export { UNIVERSITIES };
+
 // Categories, sizes, conditions and report reasons.
 // If you change ids here, update the CHECK constraints in supabase/schema.sql too.
 
@@ -34,3 +37,16 @@ export const REPORT_REASONS = {
 export const catById = (id) => CATEGORIES.find((c) => c.id === id);
 export const catName = (id) => catById(id)?.name ?? id;
 export const condName = (id) => CONDITIONS[id] ?? id;
+
+// University helpers — an email matches a university if its domain equals
+// one of the university's domains or is a subdomain of it (live.warwick.ac.uk → warwick.ac.uk).
+export const uniById = (id) => UNIVERSITIES.find((u) => u.id === id);
+export const uniName = (id) => uniById(id)?.name ?? '';
+export function universityForEmail(email) {
+  const d = String(email).trim().toLowerCase().split('@')[1];
+  if (!d || !/^[^\s@]+@[^\s@]+$/.test(String(email).trim())) return null;
+  let best = null, len = 0;
+  for (const u of UNIVERSITIES) for (const dom of u.domains)
+    if ((d === dom || d.endsWith('.' + dom)) && dom.length > len) { best = u; len = dom.length; }
+  return best;
+}

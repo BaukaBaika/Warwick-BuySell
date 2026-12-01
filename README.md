@@ -1,4 +1,4 @@
-# Warwick BuySell
+# CampusSwap (formerly Warwick BuySell)
 
 Купи-продайка для студентов и сотрудников University of Warwick: вход по одноразовому коду на университетскую почту, объявления с фото, категории и фильтры, связь с продавцом по email, «Mark as sold», жалобы и панель модератора.
 
@@ -6,7 +6,9 @@
 
 ## Статус: запущен ✅
 
-- **Сайт:** https://baukabaika.github.io/Warwick-BuySell/ (GitHub Pages, обновляется сам после каждого push в `main`)
+- **Сайт:** https://campusswap.uk (GitHub Pages + домен на Cloudflare; обновляется сам после каждого push в `main`)
+- **Университеты:** 166 вузов Великобритании, список в `tools/universities.py` → `python3 tools/universities.py` пересобирает `js/universities.js` и `supabase/migration-002.sql`
+- **Миграции базы:** `schema.sql` → `migration-002.sql` (университеты) → `migration-003-favourites.sql` (избранное)
 - **База:** Supabase, проект `warwick-buysell` (ref `osfdlqikwgqldinvkdaj`, регион eu-west-1)
 - **Письма с кодом:** Gmail SMTP через baurtalipov@gmail.com (до ~500 писем в день у Gmail, лимит Supabase 100 писем в час)
 - **Админ:** baurzhan.talipov@warwick.ac.uk (назначается автоматически при регистрации)

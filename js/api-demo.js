@@ -1,6 +1,7 @@
 // In-memory fake backend so the site can be previewed without Supabase.
 // Same interface as api-supabase.js. Everything resets on page reload.
 import { CONFIG } from './config.js';
+import { universityForEmail } from './constants.js';
 
 const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const DAY = 864e5;
@@ -19,11 +20,10 @@ function placeholder(label, hue) {
 }
 
 const SELLERS = {
-  s1: { first_name: 'Amelia', last_name: 'Clarke' },
-  s2: { first_name: 'Rohan', last_name: 'Patel' },
-  s3: { first_name: 'Li', last_name: 'Wei' },
-  s4: { first_name: 'Hannah', last_name: 'Okafor' },
-  me: null,
+  s1: { first_name: 'Amelia', last_name: 'Clarke', uni: 'university-of-warwick', domain: 'live.warwick.ac.uk' },
+  s2: { first_name: 'Rohan', last_name: 'Patel', uni: 'university-of-bristol', domain: 'bristol.ac.uk' },
+  s3: { first_name: 'Li', last_name: 'Wei', uni: 'university-of-manchester', domain: 'student.manchester.ac.uk' },
+  s4: { first_name: 'Hannah', last_name: 'Okafor', uni: 'university-of-warwick', domain: 'warwick.ac.uk' },
 };
 
 const seed = [
@@ -48,7 +48,8 @@ export function createDemoApi() {
     id: 'demo-' + (i + 1),
     seller_id: seller,
     title, description, category, size, condition, price,
-    contact_email: seller === 'me' ? 'you@live.warwick.ac.uk' : `${SELLERS[seller].first_name.toLowerCase()}.${SELLERS[seller].last_name.toLowerCase()}@warwick.ac.uk`,
+    contact_email: seller === 'me' ? 'you@live.warwick.ac.uk' : `${SELLERS[seller].first_name.toLowerCase()}.${SELLERS[seller].last_name.toLowerCase()}@${SELLERS[seller].domain}`,
+    university_id: seller === 'me' ? 'university-of-warwick' : SELLERS[seller].uni,
     photos: [placeholder(label, hue), placeholder(label, hue + 30)],
     status: 'active',
     created_at: new Date(Date.now() - ago * DAY).toISOString(),
@@ -60,6 +61,8 @@ export function createDemoApi() {
     created_at: new Date(Date.now() - 3600e3).toISOString(),
   }];
   const banned = new Set();
+  const favs = new Set(['demo-2']);
+  let myUni = 'university-of-warwick';
 
   const sellerOf = (l) => (l.seller_id === 'me' ? profile : SELLERS[l.seller_id]) ?? { first_name: 'Student', last_name: '' };
   const meId = () => 'me';
@@ -73,13 +76,15 @@ export function createDemoApi() {
       await delay(400);
       if (code !== '123456') throw new Error('This code is invalid or has expired. (Demo code: 123456)');
       session = { id: meId(), email };
-      listings.forEach((l) => { if (l.seller_id === 'me') l.contact_email = email; });
+      myUni = universityForEmail(email)?.id ?? myUni;
+      listings.forEach((l) => { if (l.seller_id === 'me') { l.contact_email = email; l.university_id = myUni; } });
       return session;
     },
     async signOut() { session = null; profile = null; },
     async me() {
       if (!profile) return null;
-      return { ...profile, banned: false, is_admin: true };
+      const u = universityForEmail(session.email);
+      return { ...profile, university_id: u?.id, university_name: u?.name, banned: false, is_admin: true };
     },
     async createProfile(p) { await delay(); profile = { first_name: p.first_name, last_name: p.last_name }; },
 
@@ -89,6 +94,7 @@ export function createDemoApi() {
       let r = listings.filter((l) => l.status === 'active' && !banned.has(l.seller_id)
         && (!s || (l.title + ' ' + l.description).toLowerCase().includes(s))
         && (!f.cat || l.category === f.cat)
+        && (!f.uni || l.university_id === f.uni)
         && (!f.size || l.size === f.size)
         && (!f.cond?.length || f.cond.includes(l.condition))
         && (f.min === '' || f.min == null || l.price >= Number(f.min))
@@ -112,7 +118,7 @@ export function createDemoApi() {
       if (active.some((l) => norm(l.title) === norm(fields.title)))
         throw new Error('You already have an active listing with this title. Mark the old one as sold or delete it first.');
       const id = 'demo-' + Date.now();
-      listings.unshift({ ...fields, id, seller_id: 'me', photos: blobs.map((b) => URL.createObjectURL(b)),
+      listings.unshift({ ...fields, id, seller_id: 'me', university_id: myUni, photos: blobs.map((b) => URL.createObjectURL(b)),
         status: 'active', created_at: new Date().toISOString(), sold_at: null });
       return id;
     },
@@ -122,6 +128,9 @@ export function createDemoApi() {
       Object.assign(l, { status: 'sold', sold_at: new Date().toISOString() });
     },
     async deleteListing(l) { listings = listings.filter((x) => x.id !== l.id); reports = reports.filter((r) => r.listing_id !== l.id); },
+    async favouriteIds() { return new Set(favs); },
+    async setFavourite(id, on) { on ? favs.add(id) : favs.delete(id); },
+    async favouriteListings() { await delay(150); return listings.filter((l) => favs.has(l.id) && l.status === 'active'); },
     async reportListing(listing_id, reason, details) {
       await delay();
       if (reports.some((r) => r.listing_id === listing_id && r.reporter_id === 'me')) throw new Error('You have already reported this listing.');
@@ -149,7 +158,7 @@ export function createDemoApi() {
       const weekAgo = Date.now() - 7 * DAY;
       const sold = listings.filter((l) => l.status === 'sold');
       return {
-        users: Object.keys(SELLERS).length,
+        users: Object.keys(SELLERS).length + 1,
         active: listings.filter((l) => l.status === 'active').length,
         sold: sold.length,
         sold7: sold.filter((l) => new Date(l.sold_at) >= weekAgo).length,

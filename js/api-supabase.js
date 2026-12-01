@@ -3,7 +3,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { CONFIG } from './config.js';
 
 const BUCKET = 'listing-photos';
-const CARD_FIELDS = 'id,title,price,category,size,condition,photos,created_at,status';
+const CARD_FIELDS = 'id,title,price,category,size,condition,photos,created_at,status,university_id';
 
 function friendly(e) {
   const m = e?.message || String(e);
@@ -12,7 +12,9 @@ function friendly(e) {
     return 'You already have an active listing with this title. Mark the old one as sold or delete it first.';
   }
   if (/ACTIVE_LIMIT/.test(m)) return `You can have at most ${CONFIG.MAX_ACTIVE_LISTINGS} active listings at a time.`;
-  if (/Database error saving new user|WARWICK_ONLY/i.test(m)) return 'Only University of Warwick email addresses can sign up.';
+  if (/Database error saving new user|UNI_ONLY|WARWICK_ONLY/i.test(m)) return 'Please use your UK university email address.';
+  if (/CONTACT_EMAIL/.test(m)) return 'Contact email must be a UK university address.';
+  if (e?.code === '23505' && /favourites/i.test(m)) return 'Already saved.';
   if (/rate limit|too many/i.test(m)) return 'Too many attempts. Please wait a minute and try again.';
   if (/expired|invalid/i.test(m) && /token|otp|code/i.test(m)) return 'This code is invalid or has expired.';
   if (/row-level security/i.test(m)) return 'You are not allowed to do that.';
@@ -61,6 +63,7 @@ export function createSupabaseApi() {
       let q = sb.from('listings').select(CARD_FIELDS, { count: 'exact' }).eq('status', 'active');
       if (f.q && clean(f.q)) { const s = clean(f.q); q = q.or(`title.ilike.%${s}%,description.ilike.%${s}%`); }
       if (f.cat) q = q.eq('category', f.cat);
+      if (f.uni) q = q.eq('university_id', f.uni);
       if (f.size) q = q.eq('size', f.size);
       if (f.cond?.length) q = q.in('condition', f.cond);
       if (f.min !== '' && f.min != null) q = q.gte('price', Number(f.min));
@@ -106,6 +109,25 @@ export function createSupabaseApi() {
     async deleteListing(l) {
       check(await sb.from('listings').delete().eq('id', l.id));
       if (l.photos?.length) await sb.storage.from(BUCKET).remove(l.photos);
+    },
+
+    // ── Favourites ────────────────────────────────────────
+    async favouriteIds() {
+      const rows = check(await sb.from('favourites').select('listing_id'));
+      return new Set(rows.map((r) => r.listing_id));
+    },
+    async setFavourite(listing_id, on) {
+      if (on) {
+        const { error } = await sb.from('favourites').insert({ listing_id, user_id: await uid() });
+        if (error && error.code !== '23505') throw new Error(friendly(error));
+      } else {
+        check(await sb.from('favourites').delete().eq('listing_id', listing_id).eq('user_id', await uid()));
+      }
+    },
+    async favouriteListings() {
+      const rows = check(await sb.from('favourites').select(`created_at, listing:listings(${CARD_FIELDS})`)
+        .order('created_at', { ascending: false }));
+      return rows.map((r) => r.listing).filter((l) => l && l.status === 'active');
     },
 
     async reportListing(listing_id, reason, details) {

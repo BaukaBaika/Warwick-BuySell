@@ -1,12 +1,12 @@
 import { CONFIG } from './config.js';
-import { CATEGORIES, CONDITIONS, REPORT_REASONS, catById, catName, condName } from './constants.js';
+import { CATEGORIES, CONDITIONS, REPORT_REASONS, UNIVERSITIES, catById, catName, condName, uniName, universityForEmail } from './constants.js';
 import { api, DEMO } from './api.js';
 import { compressImage } from './images.js';
 
 // ── Helpers ───────────────────────────────────────────────────
 const $app = document.getElementById('app');
-const state = { user: null, me: null };
-const filters = { q: '', cat: '', size: '', cond: [], min: '', max: '', sort: 'new' };
+const state = { user: null, me: null, favs: new Set() };
+const filters = { q: '', uni: '', cat: '', size: '', cond: [], min: '', max: '', sort: 'new' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => (Number(n) === 0 ? 'Free' : '£' + Number(n).toFixed(2).replace(/\.00$/, ''));
@@ -22,11 +22,24 @@ function timeAgo(iso) {
 }
 function fmtDate(iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
 
-function emailAllowed(email) {
-  const e = String(email).trim().toLowerCase();
-  const at = e.lastIndexOf('@');
-  return at > 0 && /^[^\s@]+$/.test(e.slice(0, at)) && CONFIG.ALLOWED_DOMAINS.includes(e.slice(at + 1));
-}
+const emailAllowed = (email) => !!universityForEmail(email);
+const UNI_HELP = `Use your university email. We support ${UNIVERSITIES.length} UK universities — if yours is missing, email ${CONFIG.ADMIN_EMAIL}.`;
+
+// Heart button on cards and item pages (event delegation)
+const heart = (id) => `<button class="fav ${state.favs.has(id) ? 'on' : ''}" data-fav="${esc(id)}" aria-pressed="${state.favs.has(id)}" aria-label="Save item" title="Save">
+  <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.4 0 5.6 3.4 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button>`;
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-fav]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = b.dataset.fav, on = !state.favs.has(id);
+  on ? state.favs.add(id) : state.favs.delete(id);
+  document.querySelectorAll(`[data-fav="${CSS.escape(id)}"]`).forEach((x) => { x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  updateSavedCount();
+  try { await api.setFavourite(id, on); if (on) toast('Saved to your list', 'ok'); }
+  catch (err) { on ? state.favs.delete(id) : state.favs.add(id); toast(err.message, 'err'); updateSavedCount(); }
+});
+function updateSavedCount() { const c = document.getElementById('savedCount'); if (c) c.textContent = state.favs.size || ''; }
 
 function toast(msg, kind = '') {
   const t = document.createElement('div');
@@ -86,13 +99,14 @@ function shell(inner, active = '') {
   return `
   ${DEMO ? `<div class="demo-bar">Demo mode · fake data that resets on reload · sign-in code is <b>123456</b></div>` : ''}
   <header class="topbar"><div class="wrap topbar-in">
-    <a class="logo" href="#"><span class="logo-mark" aria-hidden="true">W</span><span>${esc(CONFIG.APP_NAME)}</span></a>
+    <a class="logo" href="#"><span class="logo-mark" aria-hidden="true">${esc(CONFIG.APP_NAME[0])}</span><span>${esc(CONFIG.APP_NAME)}</span></a>
     ${inApp ? `
     <form class="top-search" id="topSearch" role="search">
       <input name="q" type="search" placeholder="Search for items…" value="${esc(filters.q)}" aria-label="Search">
       <button aria-label="Search"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </form>
     <nav class="topnav">
+      <a href="#saved" class="${active === 'saved' ? 'on' : ''}">Saved <span class="count" id="savedCount">${state.favs.size || ''}</span></a>
       <a href="#me" class="${active === 'me' ? 'on' : ''}">My listings</a>
       ${state.me.is_admin ? `<a href="#admin" class="${active === 'admin' ? 'on' : ''}">Admin</a>` : ''}
       <button class="linkbtn" id="signOut">Sign out</button>
@@ -101,8 +115,8 @@ function shell(inner, active = '') {
   </div></header>
   <main class="wrap main">${inner}</main>
   <footer class="footer"><div class="wrap footer-in">
-    <div><b>${esc(CONFIG.APP_NAME)}</b> — buy and sell between Warwick students.<br>
-    <span class="muted">Independent student project. Not affiliated with or endorsed by the University of Warwick.</span></div>
+    <div><b>${esc(CONFIG.APP_NAME)}</b> — buy and sell between students at UK universities.<br>
+    <span class="muted">Independent student project. Not affiliated with or endorsed by any university.</span></div>
     <div class="footer-links"><a href="#terms">Rules, Terms &amp; Privacy</a><span class="muted">Contact: ${esc(CONFIG.ADMIN_EMAIL)}</span></div>
   </div></footer>`;
 }
@@ -121,8 +135,11 @@ async function router() {
   const h = location.hash.replace(/^#/, '');
   try {
     state.user = await api.getUser();
-    if (state.user && !state.me) state.me = await api.me();
-    if (!state.user) state.me = null;
+    if (state.user && !state.me) {
+      state.me = await api.me();
+      if (state.me) state.favs = await api.favouriteIds().catch(() => new Set());
+    }
+    if (!state.user) { state.me = null; state.favs = new Set(); }
   } catch (e) { console.error(e); }
 
   if (h === 'terms') return viewTerms();
@@ -133,6 +150,7 @@ async function router() {
   if (h.startsWith('item-')) return viewItem(h.slice(5));
   if (h === 'sell') return viewSell();
   if (h === 'me') return viewMe();
+  if (h === 'saved') return viewSaved();
   if (h === 'admin' && state.me.is_admin) return viewAdmin();
   go('');
 }
@@ -145,10 +163,10 @@ function viewLogin() {
     <div class="auth-art" aria-hidden="true">${authArt()}</div>
     <div class="auth-card">
       <h1>Buy and sell on campus</h1>
-      <p class="muted">For University of Warwick students and staff. Sign in with your Warwick email — we'll send you a one-time code. No passwords.</p>
+      <p class="muted">For students and staff at ${UNIVERSITIES.length} UK universities. Sign in with your university email — we'll send you a one-time code. No passwords.</p>
       <form id="emailForm" class="stack" novalidate>
-        <label>Warwick email
-          <input type="email" name="email" required placeholder="u1234567@live.warwick.ac.uk" autocomplete="email">
+        <label>University email
+          <input type="email" name="email" required placeholder="you@university.ac.uk" autocomplete="email">
         </label>
         <p class="field-err" id="emailErr"></p>
         <button class="btn btn-primary btn-block">Send code</button>
@@ -179,7 +197,7 @@ function viewLogin() {
     e.preventDefault();
     const err = document.getElementById('emailErr');
     email = ef.email.value.trim().toLowerCase();
-    if (!emailAllowed(email)) { err.textContent = `Please use your Warwick email (@${CONFIG.ALLOWED_DOMAINS.join(' or @')}).`; return; }
+    if (!emailAllowed(email)) { err.textContent = UNI_HELP; return; }
     err.textContent = '';
     busy(ef.querySelector('button'), 'Sending…', async () => {
       await api.sendCode(email);
@@ -222,7 +240,7 @@ function viewRegister() {
   mount(`
   <section class="auth-card narrow">
     <h1>Create your profile</h1>
-    <p class="muted">Signed in as <b>${esc(state.user.email)}</b>. Your name is shown to other students on your listings.</p>
+    <p class="muted">Signed in as <b>${esc(state.user.email)}</b> · <b>${esc(universityForEmail(state.user.email)?.name ?? '')}</b>. Your name and university are shown to other students on your listings.</p>
     <form id="regForm" class="stack">
       <div class="two">
         <label>First name<input name="first" required maxlength="50" autocomplete="given-name"></label>
@@ -241,6 +259,7 @@ function viewRegister() {
     busy(f.querySelector('button'), 'Saving…', async () => {
       await api.createProfile({ first_name, last_name });
       state.me = await api.me();
+      state.favs = await api.favouriteIds().catch(() => new Set());
       toast(`Welcome, ${first_name}!`, 'ok');
       go('');
     });
@@ -255,21 +274,32 @@ function viewBanned() {
 // ── Browse ────────────────────────────────────────────────────
 function card(l) {
   return `<a class="card" href="#item-${esc(l.id)}">
-    <div class="card-img"><img loading="lazy" src="${esc(api.photoUrl(l.photos?.[0]))}" alt=""></div>
+    <div class="card-img"><img loading="lazy" src="${esc(api.photoUrl(l.photos?.[0]))}" alt="">${heart(l.id)}</div>
     <div class="card-body">
       <div class="price">${money(l.price)}</div>
       <div class="title">${esc(l.title)}</div>
       <div class="meta">${esc([catName(l.category), l.size, condName(l.condition)].filter(Boolean).join(' · '))}</div>
+      <div class="meta uni">${esc(uniName(l.university_id))}</div>
       <div class="meta">${timeAgo(l.created_at)}</div>
     </div></a>`;
 }
 
 function viewBrowse() {
   const cat = catById(filters.cat);
-  const anyFilter = filters.q || filters.cat || filters.size || filters.cond.length || filters.min !== '' || filters.max !== '';
+  const myUni = state.me.university_id;
+  const anyFilter = filters.q || filters.uni || filters.cat || filters.size || filters.cond.length || filters.min !== '' || filters.max !== '';
   mount(`
   <div class="browse">
     <aside class="filters" aria-label="Filters">
+      <h3>University</h3>
+      <div class="seg">
+        <button data-uni="" class="${!filters.uni ? 'on' : ''}">All</button>
+        <button data-uni="${esc(myUni)}" class="${filters.uni && filters.uni === myUni ? 'on' : ''}">My uni</button>
+      </div>
+      <select id="uniSel" aria-label="Choose a university">
+        <option value="">Any university</option>
+        ${UNIVERSITIES.map((u) => `<option value="${u.id}" ${filters.uni === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
+      </select>
       <h3>Category</h3>
       <ul class="catlist">
         <li><button data-cat="" class="${!filters.cat ? 'on' : ''}">All items</button></li>
@@ -290,6 +320,7 @@ function viewBrowse() {
     <section class="results">
       <div class="results-head">
         <div><h1>${cat ? esc(cat.name) : 'All items'}${filters.q ? ` <span class="muted">· “${esc(filters.q)}”</span>` : ''}</h1>
+        ${filters.uni ? `<p class="muted small uni-line">${esc(uniName(filters.uni))}</p>` : ''}
         <p class="muted small" id="count">Loading…</p></div>
         <label class="sort">Sort
           <select id="sort">
@@ -303,6 +334,8 @@ function viewBrowse() {
     </section>
   </div>`);
 
+  document.querySelectorAll('[data-uni]').forEach((b) => (b.onclick = () => { filters.uni = b.dataset.uni; viewBrowse(); }));
+  document.getElementById('uniSel').onchange = (e) => { filters.uni = e.target.value; viewBrowse(); };
   document.querySelectorAll('[data-cat]').forEach((b) => (b.onclick = () => { filters.cat = b.dataset.cat; filters.size = ''; viewBrowse(); }));
   document.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => { filters.size = filters.size === b.dataset.size ? '' : b.dataset.size; viewBrowse(); }));
   document.querySelectorAll('[data-cond]').forEach((c) => (c.onchange = () => {
@@ -312,7 +345,7 @@ function viewBrowse() {
   pf.onsubmit = (e) => { e.preventDefault(); filters.min = pf.min.value; filters.max = pf.max.value; viewBrowse(); };
   document.getElementById('sort').onchange = (e) => { filters.sort = e.target.value; viewBrowse(); };
   const clr = document.getElementById('clearFilters');
-  if (clr) clr.onclick = () => { Object.assign(filters, { q: '', cat: '', size: '', cond: [], min: '', max: '' }); viewBrowse(); };
+  if (clr) clr.onclick = () => { Object.assign(filters, { q: '', uni: '', cat: '', size: '', cond: [], min: '', max: '' }); viewBrowse(); };
 
   const grid = document.getElementById('grid'), more = document.getElementById('more'), count = document.getElementById('count');
   let page = 0;
@@ -358,7 +391,7 @@ async function viewItem(id) {
     </div>
     <div class="info">
       ${statusBadge}
-      <h1>${esc(l.title)}</h1>
+      <div class="title-row"><h1>${esc(l.title)}</h1>${!own && l.status === 'active' ? heart(l.id) : ''}</div>
       <div class="big-price">${money(l.price)}</div>
       <dl class="facts">
         <dt>Category</dt><dd>${esc(catName(l.category))}</dd>
@@ -366,6 +399,7 @@ async function viewItem(id) {
         <dt>Condition</dt><dd>${esc(condName(l.condition))}</dd>
         <dt>Listed</dt><dd>${fmtDate(l.created_at)}</dd>
         <dt>Seller</dt><dd>${esc(fullName(l.seller))}${own ? ' (you)' : ''}</dd>
+        <dt>University</dt><dd>${esc(uniName(l.university_id))}</dd>
       </dl>
       <p class="desc">${esc(l.description)}</p>
 
@@ -376,11 +410,11 @@ async function viewItem(id) {
         </div>` : l.status === 'active' ? `
         <div class="panel">
           <h3>Interested?</h3>
-          <p class="small muted">Email the seller from your Warwick account to agree a price and a place to meet.</p>
+          <p class="small muted">Email the seller from your university account to agree a price and a place to meet.</p>
           <a class="btn btn-primary btn-block" href="${esc(mailto)}">Email the seller</a>
           <div class="copy-row"><code>${esc(l.contact_email)}</code><button class="btn btn-sm" id="copy">Copy</button></div>
           <ul class="safety small">
-            <li>Meet in a busy public place on campus, in daylight.</li>
+            <li>Meet in a busy public place, in daylight.${l.university_id !== state.me.university_id ? ' This seller is at another university — agree on travel or postage first.' : ''}</li>
             <li>Check the item before you pay. Never pay in advance to someone you haven't met.</li>
             <li>Use this email only to arrange this purchase.</li>
           </ul>
@@ -488,7 +522,7 @@ function viewSell() {
           </select></label>
           <label><span>Price, £ <span class="muted small">(0 = free)</span></span><input name="price" type="number" required min="0" max="10000" step="0.01" placeholder="0.00"></label>
         </div>
-        <label><span>Contact email <span class="muted small">— buyers will email you here (Warwick address only)</span></span>
+        <label><span>Contact email <span class="muted small">— buyers will email you here (university address only)</span></span>
           <input name="contact_email" type="email" required value="${esc(state.user.email)}"></label>
       </section>
 
@@ -552,7 +586,7 @@ function viewSell() {
     if (catById(v.category)?.sizes && !v.size) problems.push('size');
     if (!v.condition) problems.push('condition');
     if (v.price === '' || +v.price < 0 || +v.price > 10000) problems.push('price between £0 and £10,000');
-    if (!emailAllowed(v.contact_email)) problems.push('a Warwick contact email');
+    if (!emailAllowed(v.contact_email)) problems.push('a university contact email');
     if (!f.agree.checked) problems.push('tick the confirmation box');
     if (problems.length) { err.textContent = 'Please fill in: ' + problems.join(', ') + '.'; return; }
     err.textContent = '';
@@ -632,6 +666,20 @@ async function viewMe(tab = 'active') {
     if (await confirmBox('Delete this listing?', 'It will be permanently deleted with its photos.', 'Delete', true))
       busy(b, 'Deleting…', async () => { await api.deleteListing(items.find((l) => l.id === b.dataset.del)); toast('Deleted', 'ok'); viewMe(tab); });
   }));
+}
+
+// ── Saved (favourites) ────────────────────────────────────────
+async function viewSaved() {
+  mount(`<div class="loading">Loading…</div>`, 'saved');
+  let items = [];
+  try { items = await api.favouriteListings(); } catch (e) { toast(e.message, 'err'); }
+  mount(`
+  <div class="saved">
+    <h1>Saved items</h1>
+    <p class="muted small">Tap the heart on any item to save it here. Sold or removed items disappear automatically.</p>
+    <div class="grid">${items.length ? items.map(card).join('')
+      : `<div class="empty"><h3>Nothing saved yet</h3><p class="muted">Tap ♥ on an item you like so you don't forget it.</p><a class="btn btn-primary" href="#">Browse items</a></div>`}</div>
+  </div>`, 'saved');
 }
 
 // ── Admin ─────────────────────────────────────────────────────
@@ -717,11 +765,11 @@ function viewTerms() {
     <p class="muted">Last updated: ${fmtDate(new Date().toISOString())}</p>
 
     <h2>1. What ${n} is</h2>
-    <p>${n} is an independent, non-commercial student project that lets members of the University of Warwick post adverts for items they want to sell and contact each other by email. It is <b>not run, affiliated with or endorsed by the University of Warwick</b>.</p>
+    <p>${n} is an independent, non-commercial student project that lets students and staff at UK universities post adverts for items they want to sell and contact each other by email. It is <b>not run, affiliated with or endorsed by any university</b>. University names are shown only so users can see where a seller studies or works.</p>
     <p>We only host adverts. We do not take part in any sale, process payments, hold money or items, check items, or verify what users say. Any agreement is made directly between the buyer and the seller.</p>
 
     <h2>2. Who can use it</h2>
-    <p>Only people with a valid University of Warwick email address (@warwick.ac.uk or @live.warwick.ac.uk). You must give your real first and last name and keep your account to yourself.</p>
+    <p>Only people with a valid email address from one of the ${UNIVERSITIES.length} UK universities we support. Your university is detected from your email address and shown on your listings. You must give your real first and last name and keep your account to yourself.</p>
 
     <h2>3. Listing rules</h2>
     <ul>
@@ -744,26 +792,27 @@ function viewTerms() {
     </ul>
 
     <h2>5. Using other people's email addresses</h2>
-    <p>A seller's email address is shown so that buyers can contact them about that item. You may use it <b>only</b> to ask about and arrange that purchase. You must not use it for spam, marketing, mailing lists, harassment, threats or anything unrelated, and you must not copy or collect addresses from the site. Misuse leads to suspension and may be reported to the University under its policies.</p>
+    <p>A seller's email address is shown so that buyers can contact them about that item. You may use it <b>only</b> to ask about and arrange that purchase. You must not use it for spam, marketing, mailing lists, harassment, threats or anything unrelated, and you must not copy or collect addresses from the site. Misuse leads to suspension and may be reported to the user's university.</p>
 
     <h2>6. Staying safe</h2>
     <ul>
-      <li>Meet in a busy public place on campus during the day, or bring a friend.</li>
+      <li>Meet in a busy public place during the day, or bring a friend.</li>
       <li>Inspect the item before paying. Don't pay in advance or send deposits to people you haven't met.</li>
-      <li>Be wary of anyone who wants to move off Warwick email, asks for personal or bank details, or sends “payment links”.</li>
+      <li>If the seller is at another university, agree travel or postage clearly before paying; use a payment method with buyer protection for posted items.</li>
+      <li>Be wary of anyone who asks for personal or bank details, or sends “payment links”.</li>
       <li>Check electrical items work, and that bikes are not stolen (ask for proof of purchase if unsure).</li>
     </ul>
 
     <h2>7. Reports and moderation</h2>
-    <p>Anyone can report a listing. The moderator may remove any listing or suspend any account that breaks these rules, without notice. Report serious matters (threats, fraud, theft) to the police or Warwick Security as well.</p>
+    <p>Anyone can report a listing. The moderator may remove any listing or suspend any account that breaks these rules, without notice. Report serious matters (threats, fraud, theft) to the police or your university's security team as well.</p>
 
     <h2>8. No warranties; our liability</h2>
     <p>The site is provided free “as is”. Sales between students are private sales: items are bought as described, and we do not guarantee the quality, safety, legality or existence of any item, or that users are who they say they are. To the extent the law allows, we are not responsible for any loss arising from transactions or contact between users. Nothing in these terms limits liability that cannot be limited under UK law.</p>
 
     <h2>9. Privacy notice (UK GDPR)</h2>
-    <p><b>What we store:</b> your Warwick email address, first and last name, the listings and photos you post, reports you send, and basic technical login data (time of sign-in).</p>
+    <p><b>What we store:</b> your university email address and the university it belongs to, your first and last name, the listings and photos you post, items you save, reports you send, and basic technical login data (time of sign-in).</p>
     <p><b>Why:</b> to let you sign in, show your listings, let buyers contact you, and keep the site safe. The legal basis is our legitimate interest in running the service you asked to use.</p>
-    <p><b>Who sees it:</b> other signed-in users see your name, your listings and the contact email on your listings. The moderator can see reports. Data is hosted by our database provider (Supabase) and is not sold or shared for marketing.</p>
+    <p><b>Who sees it:</b> other signed-in users see your name, your university, your listings and the contact email on your listings. Your saved items are visible only to you. The moderator can see reports. Data is hosted by our providers (Supabase for the database, Resend for sign-in emails) in the EU and is not sold or shared for marketing.</p>
     <p><b>How long:</b> listings stay until you delete them; deleted listings and photos are removed straight away. You can ask us to delete your account and data at any time.</p>
     <p><b>Your rights:</b> you can ask for a copy of your data, to correct it or to delete it by emailing <b>${mail}</b>. You can also complain to the Information Commissioner's Office (ico.org.uk).</p>
 
