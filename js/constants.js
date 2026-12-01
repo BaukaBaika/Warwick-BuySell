@@ -39,7 +39,7 @@ export const catName = (id) => catById(id)?.name ?? id;
 export const condName = (id) => CONDITIONS[id] ?? id;
 
 // University helpers — an email matches a university if its domain equals
-// one of the university's domains or is a subdomain of it (live.warwick.ac.uk → warwick.ac.uk).
+// one of the university's domains or is a subdomain of it (student.uni.ac.uk → uni.ac.uk).
 export const uniById = (id) => UNIVERSITIES.find((u) => u.id === id);
 export const uniName = (id) => uniById(id)?.name ?? '';
 export function universityForEmail(email) {

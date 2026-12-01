@@ -12,7 +12,7 @@ function friendly(e) {
     return 'You already have an active listing with this title. Mark the old one as sold or delete it first.';
   }
   if (/ACTIVE_LIMIT/.test(m)) return `You can have at most ${CONFIG.MAX_ACTIVE_LISTINGS} active listings at a time.`;
-  if (/Database error saving new user|UNI_ONLY|WARWICK_ONLY/i.test(m)) return 'Please use your UK university email address.';
+  if (/Database error saving new user|UNI_ONLY/i.test(m)) return 'Please use your UK university email address.';
   if (/CONTACT_EMAIL/.test(m)) return 'Contact email must be a UK university address.';
   if (e?.code === '23505' && /favourites/i.test(m)) return 'Already saved.';
   if (/rate limit|too many/i.test(m)) return 'Too many attempts. Please wait a minute and try again.';

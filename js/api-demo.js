@@ -20,25 +20,25 @@ function placeholder(label, hue) {
 }
 
 const SELLERS = {
-  s1: { first_name: 'Amelia', last_name: 'Clarke', uni: 'university-of-warwick', domain: 'live.warwick.ac.uk' },
+  s1: { first_name: 'Amelia', last_name: 'Clarke', uni: 'university-of-leeds', domain: 'leeds.ac.uk' },
   s2: { first_name: 'Rohan', last_name: 'Patel', uni: 'university-of-bristol', domain: 'bristol.ac.uk' },
   s3: { first_name: 'Li', last_name: 'Wei', uni: 'university-of-manchester', domain: 'student.manchester.ac.uk' },
-  s4: { first_name: 'Hannah', last_name: 'Okafor', uni: 'university-of-warwick', domain: 'warwick.ac.uk' },
+  s4: { first_name: 'Hannah', last_name: 'Okafor', uni: 'university-of-edinburgh', domain: 'ed.ac.uk' },
 };
 
 const seed = [
-  ['s1', 'IKEA MALM desk, white', 'Sturdy desk, 140×65 cm. Small scratch on the left side. Collection from Westwood, I can help carry it to the car park.', 'furniture', null, 'good', 35, 'Desk', 28, 2],
+  ['s1', 'IKEA MALM desk, white', 'Sturdy desk, 140×65 cm. Small scratch on the left side. Collection from campus halls, I can help carry it to the car park.', 'furniture', null, 'good', 35, 'Desk', 28, 2],
   ['s2', 'Dell 27" monitor (P2722H)', '1080p IPS monitor with HDMI + DisplayPort cables. Perfect for second-screen study setup.', 'electronics', null, 'like_new', 90, 'Monitor', 260, 0.2],
   ['s3', 'North Face puffer jacket', 'Black, 700-fill. Worn one winter, very warm. Selling because I am going back home.', 'clothing', 'M', 'like_new', 70, 'Jacket', 220, 1],
-  ['s4', 'Kettle + toaster set', 'Matching set, both work perfectly. Moving out of Cryfield, need gone by Friday.', 'kitchen', null, 'good', 12, 'Kettle', 30, 0.5],
-  ['s1', 'Operations Management (Slack, 10th ed.)', 'Core textbook for IB2B80. A few highlighted pages, otherwise clean.', 'books', null, 'good', 25, 'Textbook', 200, 3],
-  ['s2', 'Hybrid bike, 54 cm frame', 'Gears recently serviced, includes D-lock and lights. Great for getting to Leamington.', 'bikes', null, 'good', 120, 'Bike', 160, 4],
+  ['s4', 'Kettle + toaster set', 'Matching set, both work perfectly. Moving out of halls, need gone by Friday.', 'kitchen', null, 'good', 12, 'Kettle', 30, 0.5],
+  ['s1', 'Operations Management (Slack, 10th ed.)', 'Core first-year business textbook. A few highlighted pages, otherwise clean.', 'books', null, 'good', 25, 'Textbook', 200, 3],
+  ['s2', 'Hybrid bike, 54 cm frame', 'Gears recently serviced, includes D-lock and lights. Great for getting around the city.', 'bikes', null, 'good', 120, 'Bike', 160, 4],
   ['s3', 'Nike Air Force 1', 'White, worn a handful of times. Original box included.', 'shoes', 'UK 8', 'like_new', 45, 'Trainers', 10, 1.5],
   ['s4', 'Yoga mat + resistance bands', 'Mat is 6 mm, bands are 3 strengths. Cleaned.', 'sports', null, 'good', 0, 'Yoga mat', 120, 6],
   ['s1', 'Desk lamp with USB charger', 'Warm/cool light, dimmable. Free to whoever picks it up first.', 'electronics', null, 'fair', 8, 'Lamp', 45, 7],
   ['s2', 'Wool coat, camel', 'Classic long coat, dry cleaned. Size S, fits true to size.', 'clothing', 'S', 'good', 40, 'Coat', 35, 9],
   ['s3', 'Bean bag chair', 'Grey, very comfy. Slightly faded.', 'furniture', null, 'fair', 15, 'Bean bag', 300, 10],
-  ['me', 'Mini fridge, 45 L', 'Fits under a desk, quiet. Collect from Rootes.', 'kitchen', null, 'good', 30, 'Fridge', 190, 0.1],
+  ['me', 'Mini fridge, 45 L', 'Fits under a desk, quiet. Collect from my halls.', 'kitchen', null, 'good', 30, 'Fridge', 190, 0.1],
 ];
 
 export function createDemoApi() {
@@ -48,8 +48,8 @@ export function createDemoApi() {
     id: 'demo-' + (i + 1),
     seller_id: seller,
     title, description, category, size, condition, price,
-    contact_email: seller === 'me' ? 'you@live.warwick.ac.uk' : `${SELLERS[seller].first_name.toLowerCase()}.${SELLERS[seller].last_name.toLowerCase()}@${SELLERS[seller].domain}`,
-    university_id: seller === 'me' ? 'university-of-warwick' : SELLERS[seller].uni,
+    contact_email: seller === 'me' ? 'you@ucl.ac.uk' : `${SELLERS[seller].first_name.toLowerCase()}.${SELLERS[seller].last_name.toLowerCase()}@${SELLERS[seller].domain}`,
+    university_id: seller === 'me' ? 'university-college-london' : SELLERS[seller].uni,
     photos: [placeholder(label, hue), placeholder(label, hue + 30)],
     status: 'active',
     created_at: new Date(Date.now() - ago * DAY).toISOString(),
@@ -62,7 +62,7 @@ export function createDemoApi() {
   }];
   const banned = new Set();
   const favs = new Set(['demo-2']);
-  let myUni = 'university-of-warwick';
+  let myUni = 'university-college-london';
 
   const sellerOf = (l) => (l.seller_id === 'me' ? profile : SELLERS[l.seller_id]) ?? { first_name: 'Student', last_name: '' };
   const meId = () => 'me';

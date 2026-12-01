@@ -5,8 +5,8 @@
 //   RESEND_API_KEY   – from resend.com
 //   ADMIN_EMAIL      – where reports should go
 //   WEBHOOK_SECRET   – any random string; also put it in the webhook's HTTP header "x-webhook-secret"
-//   SITE_URL         – e.g. https://baukabaika.github.io/Warwick-BuySell/
-//   FROM_EMAIL       – optional, e.g. "Warwick BuySell <reports@yourdomain.co.uk>"
+//   SITE_URL         – e.g. https://campusswap.uk/
+//   FROM_EMAIL       – optional, e.g. "CampusSwap <reports@campusswap.uk>"
 //                      (default onboarding@resend.dev can only send to your own Resend account email)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
   const site = (Deno.env.get('SITE_URL') ?? '').replace(/\/?$/, '/');
 
   const html = `
-    <h2>New report on Warwick BuySell</h2>
+    <h2>New report on CampusSwap</h2>
     <p><b>Listing:</b> ${esc(listing?.title)} (£${esc(listing?.price)})<br>
        <b>Seller:</b> ${esc(listing?.contact_email)}<br>
        <b>Reason:</b> ${esc(r.reason)}<br>
@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
     method: 'POST',
     headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: Deno.env.get('FROM_EMAIL') ?? 'Warwick BuySell <onboarding@resend.dev>',
+      from: Deno.env.get('FROM_EMAIL') ?? 'CampusSwap <noreply@campusswap.uk>',
       to: [Deno.env.get('ADMIN_EMAIL')],
       subject: `Report: ${listing?.title ?? 'listing'} — ${r.reason}`,
       html,
